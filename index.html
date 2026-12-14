@@ -419,8 +419,7 @@
         <div class="cmaa-gradient text-white px-4 py-3.5 flex items-center justify-between gap-3 shrink-0">
           <div class="flex items-center gap-3">
             <div class="relative shrink-0">
-              <img data-iza-avatar src="./iza.png" alt="Iza — Assistente Dados do RH"
-                onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+              <img data-iza-avatar src="./Iza.png" alt="Iza — Assistente Dados do RH"
                 class="w-11 h-11 rounded-full object-cover object-top border-2 border-cmaa-lime bg-white" />
               <div class="hidden w-11 h-11 rounded-full bg-cmaa-lime text-cmaa-dark font-bold flex items-center justify-center border-2 border-white text-sm">
                 IZ
@@ -495,8 +494,7 @@
       <button id="btnIzaToggle" type="button" aria-label="Conversar com a Iza"
         class="group relative iza-pulse flex items-center gap-3 bg-cmaa-dark hover:bg-cmaa-primary text-white pl-1.5 pr-4 py-1.5 rounded-full shadow-xl border-2 border-cmaa-lime transition-all duration-200 cursor-pointer">
         <div class="relative w-12 h-12 rounded-full overflow-hidden border-2 border-white bg-white shrink-0">
-          <img data-iza-avatar src="./iza.png" alt="Ícone da Iza"
-            onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+          <img data-iza-avatar src="./Iza.png" alt="Ícone da Iza"
             class="w-full h-full object-cover object-top" />
           <div class="hidden w-full h-full bg-cmaa-lime text-cmaa-dark font-bold flex items-center justify-center text-sm">
             IZ
@@ -567,14 +565,30 @@
       scopes: ["Tasks.ReadWrite", "Group.Read.All"],
       uploadScopes: ["Tasks.ReadWrite", "Group.Read.All", "Files.ReadWrite.All"],
       maxFileSizeBytes: 25 * 1024 * 1024,
-      // Pode ser "./iza.png", URL pública ou "data:image/jpeg;base64,..."
-      izaAvatarUrl: "./iza.png"
+      izaAvatarCandidates: ["./Iza.png", "./iza.png", "./Iza.jpeg", "./iza.jpeg"]
     };
 
+    function configurarAvatarImg(img) {
+      let idx = 0;
+      const fallbackBox = img.nextElementSibling;
+      img.style.display = "";
+      if (fallbackBox) fallbackBox.classList.add("hidden");
+
+      img.onerror = () => {
+        idx++;
+        if (idx < CONFIG.izaAvatarCandidates.length) {
+          img.src = CONFIG.izaAvatarCandidates[idx];
+        } else {
+          img.style.display = "none";
+          if (fallbackBox) fallbackBox.classList.remove("hidden");
+        }
+      };
+
+      img.src = CONFIG.izaAvatarCandidates[0];
+    }
+
     function aplicarAvatarIza() {
-      document.querySelectorAll("[data-iza-avatar]").forEach(img => {
-        img.src = CONFIG.izaAvatarUrl;
-      });
+      document.querySelectorAll("[data-iza-avatar]").forEach(configurarAvatarImg);
     }
     aplicarAvatarIza();
 
@@ -688,6 +702,7 @@
 
       loginScreen.classList.add("hidden");
       appShell.classList.remove("hidden");
+      aplicarAvatarIza();
 
       await carregarBuckets();
       iniciarIza();
@@ -1253,8 +1268,7 @@
       const wrap = document.createElement("div");
       wrap.className = "flex items-start gap-2.5";
       wrap.innerHTML = `
-        <img data-iza-avatar src="${CONFIG.izaAvatarUrl}" alt="Iza"
-          onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+        <img data-iza-avatar src="${CONFIG.izaAvatarCandidates[0]}" alt="Iza"
           class="w-7 h-7 rounded-full object-cover object-top border border-cmaa-primary/30 bg-white shrink-0 mt-0.5" />
         <div class="hidden w-7 h-7 rounded-full bg-cmaa-light text-cmaa-dark font-bold flex items-center justify-center text-[10px] border border-cmaa-primary/30 shrink-0 mt-0.5">
           IZ
@@ -1264,6 +1278,8 @@
         </div>
       `;
       izaMessages.appendChild(wrap);
+      const avatarImg = wrap.querySelector("[data-iza-avatar]");
+      if (avatarImg) configurarAvatarImg(avatarImg);
       scrollIzaBottom();
       return wrap;
     }
