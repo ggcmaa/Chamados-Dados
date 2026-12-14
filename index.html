@@ -38,6 +38,20 @@
     .cmaa-bar {
       background: linear-gradient(90deg, #B5D34B 0%, #4D9E3F 50%, #0A5C2E 100%);
     }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.75; }
+      70% { transform: scale(1.15); opacity: 0; }
+      100% { transform: scale(1.15); opacity: 0; }
+    }
+    .iza-pulse::before {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 2px solid #A4C844;
+      animation: pulseRing 2.4s infinite;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body class="bg-cmaa-surface text-slate-800 min-h-screen flex flex-col">
@@ -129,7 +143,7 @@
       </div>
     </header>
 
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 pb-28">
 
       <!-- ==================== ABA 1: ABRIR CHAMADO ==================== -->
       <section id="viewNovo" class="max-w-3xl mx-auto space-y-6">
@@ -143,7 +157,7 @@
               </svg>
               <div>
                 <h2 class="text-sm sm:text-base font-bold leading-tight">Orientações sobre os Tipos de Chamados e Prazos</h2>
-                <p class="text-xs text-emerald-100/90 mt-0.5">Consulte o enquadramento correto antes de registrar sua solicitação.</p>
+                <p class="text-xs text-emerald-100/90 mt-0.5">Consulte o enquadramento correto antes de registrar sua solicitação — ou peça ajuda à <strong>Iza</strong> no canto inferior direito.</p>
               </div>
             </div>
           </div>
@@ -393,6 +407,107 @@
         </div>
       </section>
     </main>
+
+    <!-- ==================== CHATBOT IZA (FLUTUANTE) ==================== -->
+    <div id="izaWidget" class="fixed bottom-5 right-5 z-40 flex flex-col items-end">
+
+      <!-- Janela de Chat da Iza -->
+      <div id="izaChatWindow"
+        class="hidden mb-3 w-[calc(100vw-2.5rem)] sm:w-[400px] h-[540px] max-h-[80vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all">
+
+        <!-- Header Iza -->
+        <div class="cmaa-gradient text-white px-4 py-3.5 flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-3">
+            <div class="relative shrink-0">
+              <img src="./iza.png" alt="Iza — Assistente Dados do RH"
+                onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+                class="w-11 h-11 rounded-full object-cover object-top border-2 border-cmaa-lime bg-white" />
+              <div class="hidden w-11 h-11 rounded-full bg-cmaa-lime text-cmaa-dark font-bold flex items-center justify-center border-2 border-white text-sm">
+                IZ
+              </div>
+              <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-cmaa-dark"></span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <h3 class="text-sm font-bold leading-tight">Iza</h3>
+                <span class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/15 text-cmaa-lime">
+                  IA RH
+                </span>
+              </div>
+              <p class="text-[11px] text-emerald-100">Assistente de Chamados &amp; Indicadores</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <button id="btnIzaReset" type="button" title="Reiniciar conversa"
+              class="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
+            </button>
+            <button id="btnIzaClose" type="button" title="Minimizar chat"
+              class="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Área de Mensagens -->
+        <div id="izaMessages" class="flex-1 overflow-y-auto p-4 space-y-3.5 bg-slate-50/80 text-xs sm:text-[13px]"></div>
+
+        <!-- Atalhos Rápidos -->
+        <div id="izaQuickReplies" class="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto shrink-0">
+          <button type="button" data-iza-prompt="Quero abrir um chamado"
+            class="shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-cmaa-light text-cmaa-dark hover:bg-cmaa-primary hover:text-white border border-cmaa-primary/20 transition cursor-pointer">
+            + Abrir chamado
+          </button>
+          <button type="button" data-iza-prompt="Quais tickets tenho em aberto?"
+            class="shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
+            Tickets em aberto
+          </button>
+          <button type="button" data-iza-prompt="Número de tickets atendidos?"
+            class="shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
+            Tickets atendidos
+          </button>
+          <button type="button" data-iza-prompt="Indicadores dos meus tickets (SLA, tempo médio)"
+            class="shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
+            SLA &amp; Tempo médio
+          </button>
+        </div>
+
+        <!-- Input do Chat -->
+        <form id="izaForm" class="p-3 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0">
+          <input id="izaInput" type="text" autocomplete="off"
+            placeholder="Fale com a Iza... (ex.: abrir chamado ou ver SLA)"
+            class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-cmaa-primary focus:border-cmaa-primary" />
+          <button type="submit" title="Enviar mensagem"
+            class="p-2.5 rounded-xl bg-cmaa-dark hover:bg-cmaa-primary text-white transition shrink-0 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+
+      <!-- Botão Launcher com Foto da Iza -->
+      <button id="btnIzaToggle" type="button" aria-label="Conversar com a Iza"
+        class="group relative iza-pulse flex items-center gap-3 bg-cmaa-dark hover:bg-cmaa-primary text-white pl-2 pr-4 py-2 rounded-full shadow-xl border-2 border-cmaa-lime transition-all duration-200 cursor-pointer">
+        <div class="relative w-12 h-12 rounded-full overflow-hidden border-2 border-white bg-white shrink-0">
+          <img src="./iza.png" alt="Iza"
+            onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+            class="w-full h-full object-cover object-top" />
+          <div class="hidden w-full h-full bg-cmaa-lime text-cmaa-dark font-bold flex items-center justify-center text-sm">
+            IZ
+          </div>
+        </div>
+        <div class="text-left">
+          <span class="block text-xs font-bold leading-tight">Falar com a Iza</span>
+          <span class="block text-[10px] text-cmaa-lime font-medium">Abrir chamado ou ver SLA</span>
+        </div>
+      </button>
+    </div>
   </div>
 
   <!-- ==================== MODAL DE DETALHES DO TICKET ==================== -->
@@ -451,7 +566,8 @@
       redirectUri: window.location.origin + window.location.pathname,
       scopes: ["Tasks.ReadWrite", "Group.Read.All"],
       uploadScopes: ["Tasks.ReadWrite", "Group.Read.All", "Files.ReadWrite.All"],
-      maxFileSizeBytes: 25 * 1024 * 1024
+      maxFileSizeBytes: 25 * 1024 * 1024,
+      izaAvatarUrl: "./iza.png"
     };
 
     const msalInstance = new msal.PublicClientApplication({
@@ -465,6 +581,7 @@
 
     let activeAccount = null;
     let currentUserId = null;
+    let currentUserFirstName = "Colaborador";
     let isPlanOwner = false;
     let bucketsMap = {};
     let allTasks = [];
@@ -556,13 +673,16 @@
       isPlanOwner = await verificarSeEhProprietarioDoPlano();
       atualizarCabecalhoConsulta();
 
-      document.getElementById("userName").textContent = me.displayName || account.name || "Colaborador CMAA";
+      const fullName = me.displayName || account.name || "Colaborador CMAA";
+      currentUserFirstName = fullName.split(" ")[0];
+      document.getElementById("userName").textContent = fullName;
       document.getElementById("userEmail").textContent = me.mail || me.userPrincipalName || account.username || "";
 
       loginScreen.classList.add("hidden");
       appShell.classList.remove("hidden");
 
       await carregarBuckets();
+      iniciarIza();
     }
 
     (async () => {
@@ -749,6 +869,32 @@
       };
     }
 
+    async function criarTarefaPlanner({ bucketId, title, description, priority }) {
+      const task = await graphFetch("/planner/tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          planId: CONFIG.planId,
+          bucketId,
+          title,
+          priority: Number(priority) || 5
+        })
+      });
+
+      const details = await graphFetch(`/planner/tasks/${task.id}/details`);
+      const etag = details["@odata.etag"];
+
+      await graphFetch(`/planner/tasks/${task.id}/details`, {
+        method: "PATCH",
+        headers: { "If-Match": etag },
+        body: JSON.stringify({
+          description,
+          previewType: "description"
+        })
+      });
+
+      return task;
+    }
+
     formEl.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const btnSubmit = document.getElementById("btnSubmit");
@@ -806,6 +952,22 @@
       }
     });
 
+    async function obterTicketsAtualizados() {
+      isPlanOwner = await verificarSeEhProprietarioDoPlano();
+      atualizarCabecalhoConsulta();
+
+      const data = await graphFetch(`/planner/plans/${CONFIG.planId}/tasks`);
+      const todasTasks = data.value || [];
+      const tasksVisiveis = isPlanOwner
+        ? todasTasks
+        : todasTasks.filter(
+            t => currentUserId && t.createdBy && t.createdBy.user && t.createdBy.user.id === currentUserId
+          );
+
+      allTasks = tasksVisiveis.sort((a, b) => new Date(b.createdDateTime) - new Date(a.createdDateTime));
+      return allTasks;
+    }
+
     async function carregarTickets() {
       const loadingEl = document.getElementById("ticketsLoading");
       const bodyEl = document.getElementById("ticketsBody");
@@ -816,18 +978,7 @@
       bodyEl.innerHTML = "";
 
       try {
-        isPlanOwner = await verificarSeEhProprietarioDoPlano();
-        atualizarCabecalhoConsulta();
-
-        const data = await graphFetch(`/planner/plans/${CONFIG.planId}/tasks`);
-        const todasTasks = data.value || [];
-        const tasksVisiveis = isPlanOwner
-          ? todasTasks
-          : todasTasks.filter(
-              t => currentUserId && t.createdBy && t.createdBy.user && t.createdBy.user.id === currentUserId
-            );
-
-        allTasks = tasksVisiveis.sort((a, b) => new Date(b.createdDateTime) - new Date(a.createdDateTime));
+        await obterTicketsAtualizados();
         atualizarContadores(allTasks);
         renderizarTickets();
       } catch (e) {
@@ -997,6 +1148,617 @@
     document.getElementById("btnCloseModalFooter").addEventListener("click", () => detailModal.classList.add("hidden"));
     detailModal.addEventListener("click", (e) => {
       if (e.target === detailModal) detailModal.classList.add("hidden");
+    });
+
+    /* ==================== ASSISTENTE VIRTUAL IZA ==================== */
+    const izaChatWindow = document.getElementById("izaChatWindow");
+    const izaMessages = document.getElementById("izaMessages");
+    const izaForm = document.getElementById("izaForm");
+    const izaInput = document.getElementById("izaInput");
+    const btnIzaToggle = document.getElementById("btnIzaToggle");
+    const btnIzaClose = document.getElementById("btnIzaClose");
+    const btnIzaReset = document.getElementById("btnIzaReset");
+
+    const izaState = {
+      step: "idle", // idle | await_need | await_bucket | await_title | await_desc | await_priority | await_confirm
+      draft: {
+        bucketId: "",
+        bucketName: "",
+        slaDays: 0,
+        title: "",
+        description: "",
+        priority: 5,
+        priorityLabel: "Média"
+      }
+    };
+
+    function normalizarTexto(txt) {
+      return (txt || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    }
+
+    function obterSlaPorNomeBucket(nome) {
+      const n = normalizarTexto(nome);
+      if (n.includes("duvida")) return 2;
+      if (n.includes("problema")) return 2;
+      if (n.includes("rotina") || n.includes("customiz")) return 5;
+      if (n.includes("gerot")) return 10;
+      if (n.includes("projeto")) return 10;
+      return 5;
+    }
+
+    function classificarBucketAutomatico(textoUsuario) {
+      const t = normalizarTexto(textoUsuario);
+      const entries = Object.entries(bucketsMap); // [id, name]
+      if (entries.length === 0) return null;
+
+      let regra = "projeto_novo";
+      if (/(gerot|gestao de rotina|reuniao de rotina)/.test(t)) {
+        regra = "gerot";
+      } else if (/(erro|bug|falha|quebr|nao funciona|nao atualiza|desacordo|incorret|trav|lento|problema)/.test(t)) {
+        regra = "problema";
+      } else if (/(duvida|viabilidade|e possivel|tem como|analise tecnica|saber se|como faco|consulta)/.test(t)) {
+        regra = "duvida";
+      } else if (/(customiz|ajust|alterar|revis|melhoria|manutenc|rotina|faltando|ja existe|existente)/.test(t)) {
+        regra = "rotina";
+      } else if (/(novo|criar|desenvolver|bi|painel|dashboard|fluxo|power automate|tela|senior|relatorio)/.test(t)) {
+        regra = "projeto_novo";
+      }
+
+      const findBucket = (predicate) => entries.find(([, name]) => predicate(normalizarTexto(name)));
+
+      let match = null;
+      if (regra === "gerot") match = findBucket(n => n.includes("gerot"));
+      if (regra === "problema") match = findBucket(n => n.includes("problema"));
+      if (regra === "duvida") match = findBucket(n => n.includes("duvida"));
+      if (regra === "rotina") match = findBucket(n => n.includes("rotina") || n.includes("customiz"));
+      if (regra === "projeto_novo") match = findBucket(n => n.includes("projeto") && !n.includes("rotina") && !n.includes("customiz"));
+
+      if (!match) match = entries[0];
+
+      return {
+        bucketId: match[0],
+        bucketName: match[1],
+        slaDays: obterSlaPorNomeBucket(match[1])
+      };
+    }
+
+    function scrollIzaBottom() {
+      izaMessages.scrollTop = izaMessages.scrollHeight;
+    }
+
+    function addUserBubble(text) {
+      const wrap = document.createElement("div");
+      wrap.className = "flex justify-end";
+      wrap.innerHTML = `
+        <div class="max-w-[82%] bg-cmaa-dark text-white rounded-2xl rounded-br-xs px-3.5 py-2.5 shadow-xs whitespace-pre-wrap leading-relaxed">
+          ${escapeHtml(text)}
+        </div>
+      `;
+      izaMessages.appendChild(wrap);
+      scrollIzaBottom();
+    }
+
+    function addIzaBubble(htmlContent) {
+      const wrap = document.createElement("div");
+      wrap.className = "flex items-start gap-2.5";
+      wrap.innerHTML = `
+        <img src="${CONFIG.izaAvatarUrl}" alt="Iza"
+          onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+          class="w-7 h-7 rounded-full object-cover object-top border border-cmaa-primary/30 bg-white shrink-0 mt-0.5" />
+        <div class="hidden w-7 h-7 rounded-full bg-cmaa-light text-cmaa-dark font-bold flex items-center justify-center text-[10px] border border-cmaa-primary/30 shrink-0 mt-0.5">
+          IZ
+        </div>
+        <div class="max-w-[85%] bg-white border border-slate-200/90 text-slate-700 rounded-2xl rounded-tl-xs px-3.5 py-2.5 shadow-xs space-y-2 leading-relaxed">
+          ${htmlContent}
+        </div>
+      `;
+      izaMessages.appendChild(wrap);
+      scrollIzaBottom();
+      return wrap;
+    }
+
+    function addTypingIndicator() {
+      const wrap = document.createElement("div");
+      wrap.id = "izaTyping";
+      wrap.className = "flex items-center gap-2 text-[11px] text-slate-400 pl-9";
+      wrap.textContent = "Iza está consultando o Planner...";
+      izaMessages.appendChild(wrap);
+      scrollIzaBottom();
+    }
+
+    function removeTypingIndicator() {
+      const el = document.getElementById("izaTyping");
+      if (el) el.remove();
+    }
+
+    function iniciarIza() {
+      izaMessages.innerHTML = "";
+      izaState.step = "idle";
+      addIzaBubble(`
+        <p>Olá, <strong>${escapeHtml(currentUserFirstName)}</strong>! Eu sou a <strong>Iza</strong>, assistente de Dados do RH da CMAA.</p>
+        <p>Posso <strong>abrir um chamado</strong> no Planner identificando a categoria certa para você, ou reportar seus <strong>tickets em aberto, atendidos e indicadores de SLA</strong>. Como posso te ajudar hoje?</p>
+      `);
+    }
+
+    function formatarDuracaoHoras(ms) {
+      if (!ms || ms < 0) return "0h";
+      const totalHoras = ms / (1000 * 60 * 60);
+      if (totalHoras < 24) return `${totalHoras.toFixed(1)}h`;
+      const dias = totalHoras / 24;
+      return `${dias.toFixed(1)} dias`;
+    }
+
+    function calcularMetricasTickets(tasks) {
+      const agora = Date.now();
+      const abertos = tasks.filter(t => t.percentComplete < 100);
+      const naoIniciados = tasks.filter(t => t.percentComplete === 0);
+      const emAndamento = tasks.filter(t => t.percentComplete > 0 && t.percentComplete < 100);
+      const concluidos = tasks.filter(t => t.percentComplete === 100);
+
+      let somaTempoResolucaoMs = 0;
+      let countResolucaoValida = 0;
+      let dentroSlaConcluidos = 0;
+
+      for (const t of concluidos) {
+        const criado = t.createdDateTime ? new Date(t.createdDateTime).getTime() : null;
+        const fim = t.completedDateTime ? new Date(t.completedDateTime).getTime() : null;
+        const slaDias = obterSlaPorNomeBucket(bucketsMap[t.bucketId] || "");
+        const slaMs = slaDias * 24 * 60 * 60 * 1000;
+
+        if (criado && fim && fim >= criado) {
+          const duracao = fim - criado;
+          somaTempoResolucaoMs += duracao;
+          countResolucaoValida++;
+          if (duracao <= slaMs) dentroSlaConcluidos++;
+        } else {
+          dentroSlaConcluidos++;
+        }
+      }
+
+      let somaIdadeAbertosMs = 0;
+      let abertosNoPrazo = 0;
+      for (const t of abertos) {
+        const criado = t.createdDateTime ? new Date(t.createdDateTime).getTime() : agora;
+        const idade = Math.max(0, agora - criado);
+        somaIdadeAbertosMs += idade;
+        const slaDias = obterSlaPorNomeBucket(bucketsMap[t.bucketId] || "");
+        if (idade <= slaDias * 24 * 60 * 60 * 1000) abertosNoPrazo++;
+      }
+
+      const tmaMs = countResolucaoValida > 0 ? somaTempoResolucaoMs / countResolucaoValida : 0;
+      const idadeMediaAbertosMs = abertos.length > 0 ? somaIdadeAbertosMs / abertos.length : 0;
+      const slaConcluidosPct = concluidos.length > 0 ? Math.round((dentroSlaConcluidos / concluidos.length) * 100) : null;
+      const slaAbertosPct = abertos.length > 0 ? Math.round((abertosNoPrazo / abertos.length) * 100) : 100;
+
+      return {
+        total: tasks.length,
+        abertos,
+        naoIniciados,
+        emAndamento,
+        concluidos,
+        tmaTexto: countResolucaoValida > 0 ? formatarDuracaoHoras(tmaMs) : "Sem concluídos c/ data",
+        idadeMediaTexto: abertos.length > 0 ? formatarDuracaoHoras(idadeMediaAbertosMs) : "0h",
+        slaConcluidosPct,
+        slaAbertosPct,
+        abertosNoPrazo
+      };
+    }
+
+    async function responderRelatorioIza(tipo) {
+      addTypingIndicator();
+      try {
+        const tasks = await obterTicketsAtualizados();
+        atualizarContadores(tasks);
+        removeTypingIndicator();
+
+        const m = calcularMetricasTickets(tasks);
+        const escopoLabel = isPlanOwner ? "do plano (visão proprietário)" : "abertos por você";
+
+        if (m.total === 0) {
+          addIzaBubble(`
+            <p>Não encontrei nenhum ticket ${escopoLabel} até o momento.</p>
+            <p>Se quiser, posso abrir seu primeiro chamado agora mesmo!</p>
+          `);
+          return;
+        }
+
+        if (tipo === "abertos") {
+          if (m.abertos.length === 0) {
+            addIzaBubble(`<p>Boa notícia! Você não possui nenhum ticket em aberto no momento (${m.concluidos.length} concluído(s)).</p>`);
+            return;
+          }
+
+          const itensHtml = m.abertos.slice(0, 6).map(t => {
+            const bName = bucketsMap[t.bucketId] || "Sem categoria";
+            const statusTxt = t.percentComplete > 0 ? "Em andamento" : "Não iniciado";
+            return `
+              <li class="p-2 rounded-lg bg-slate-50 border border-slate-200/80">
+                <div class="font-semibold text-slate-800">${escapeHtml(t.title)}</div>
+                <div class="text-[11px] text-slate-500 flex items-center justify-between mt-0.5">
+                  <span>${escapeHtml(bName)} • ${statusTxt}</span>
+                  <span>${formatarData(t.createdDateTime).split(" ")[0]}</span>
+                </div>
+              </li>
+            `;
+          }).join("");
+
+          const extra = m.abertos.length > 6 ? `<p class="text-[11px] text-slate-500">+ ${m.abertos.length - 6} outro(s) na aba Consultar Tickets.</p>` : "";
+
+          addIzaBubble(`
+            <p>Você tem <strong>${m.abertos.length} ticket(s) em aberto</strong> (${m.naoIniciados.length} não iniciado(s) e ${m.emAndamento.length} em andamento):</p>
+            <ul class="space-y-1.5">${itensHtml}</ul>
+            ${extra}
+          `);
+          return;
+        }
+
+        if (tipo === "atendidos") {
+          const taxa = Math.round((m.concluidos.length / m.total) * 100);
+          addIzaBubble(`
+            <p>Aqui está o resumo de atendimento dos tickets ${escopoLabel}:</p>
+            <div class="grid grid-cols-2 gap-2 my-1">
+              <div class="p-2.5 rounded-xl bg-cmaa-light border border-cmaa-primary/20">
+                <span class="text-[10px] uppercase font-semibold text-cmaa-dark block">Atendidos</span>
+                <strong class="text-lg text-cmaa-dark">${m.concluidos.length}</strong>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <span class="text-[10px] uppercase font-semibold text-slate-500 block">Total Geral</span>
+                <strong class="text-lg text-slate-800">${m.total} (${taxa}%)</strong>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-500">Ainda restam <strong>${m.abertos.length}</strong> em aberto.</p>
+          `);
+          return;
+        }
+
+        // Indicadores completos (SLA, tempo médio, volume)
+        const slaTexto = m.slaConcluidosPct !== null
+          ? `${m.slaConcluidosPct}% (concluídos)`
+          : `${m.slaAbertosPct}% dentro do prazo`;
+
+        addIzaBubble(`
+          <p>Aqui estão os <strong>indicadores dos seus tickets</strong> ${escopoLabel}:</p>
+          <div class="grid grid-cols-2 gap-2 my-1">
+            <div class="p-2.5 rounded-xl bg-cmaa-light border border-cmaa-primary/20">
+              <span class="text-[10px] uppercase font-semibold text-cmaa-dark block">SLA Cumprido</span>
+              <strong class="text-sm text-cmaa-dark">${slaTexto}</strong>
+            </div>
+            <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200/80">
+              <span class="text-[10px] uppercase font-semibold text-sky-800 block">Tempo Médio (TMA)</span>
+              <strong class="text-sm text-sky-900">${m.tmaTexto}</strong>
+            </div>
+            <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+              <span class="text-[10px] uppercase font-semibold text-emerald-800 block">Atendidos</span>
+              <strong class="text-sm text-emerald-900">${m.concluidos.length} de ${m.total}</strong>
+            </div>
+            <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
+              <span class="text-[10px] uppercase font-semibold text-amber-800 block">Idade Média Abertos</span>
+              <strong class="text-sm text-amber-900">${m.idadeMediaTexto}</strong>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">
+            Em aberto no prazo: <strong>${m.abertosNoPrazo}/${m.abertos.length}</strong> (regras: Dúvidas/Problemas 2d, Rotina 5d, GEROT/Projetos 10d).
+          </p>
+        `);
+      } catch (e) {
+        removeTypingIndicator();
+        addIzaBubble(`<p class="text-red-600">Ops! Não consegui ler os tickets no Graph agora: ${escapeHtml(e.message)}</p>`);
+      }
+    }
+
+    function iniciarFluxoAberturaIza(descricaoInicial = "") {
+      izaState.draft = {
+        bucketId: "",
+        bucketName: "",
+        slaDays: 0,
+        title: "",
+        description: "",
+        priority: 5,
+        priorityLabel: "Média"
+      };
+
+      if (descricaoInicial && descricaoInicial.length > 18 && !/^(quero )?(abrir|criar|novo|registrar) (um )?(chamado|ticket|solicitacao)$/i.test(normalizarTexto(descricaoInicial))) {
+        izaState.draft.description = descricaoInicial;
+        proporBucketParaUsuario(descricaoInicial);
+      } else {
+        izaState.step = "await_need";
+        addIzaBubble(`
+          <p>Com certeza! Vou abrir o chamado para você.</p>
+          <p><strong>O que você precisa?</strong> Pode me explicar com suas palavras (ex.: <em>"o painel de absenteísmo está com erro"</em> ou <em>"preciso criar um relatório novo"</em>) para eu identificar o bucket correto.</p>
+        `);
+      }
+    }
+
+    function proporBucketParaUsuario(texto) {
+      const sugestao = classificarBucketAutomatico(texto);
+      if (!sugestao) {
+        addIzaBubble(`<p class="text-red-600">Os buckets do Planner ainda não foram carregados. Tente recarregar a página.</p>`);
+        izaState.step = "idle";
+        return;
+      }
+
+      izaState.draft.bucketId = sugestao.bucketId;
+      izaState.draft.bucketName = sugestao.bucketName;
+      izaState.draft.slaDays = sugestao.slaDays;
+      izaState.step = "await_bucket";
+
+      const opcoesBucketsHtml = Object.entries(bucketsMap).map(([id, name]) => `
+        <button type="button" data-select-bucket="${id}"
+          class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${id === sugestao.bucketId ? "bg-cmaa-dark text-white border-cmaa-dark" : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-cmaa-light"}">
+          ${escapeHtml(name)}
+        </button>
+      `).join("");
+
+      addIzaBubble(`
+        <p>Pelo que você descreveu, o enquadramento ideal é:</p>
+        <div class="p-2.5 rounded-xl bg-cmaa-light border border-cmaa-primary/25">
+          <div class="font-bold text-cmaa-dark">${escapeHtml(sugestao.bucketName)}</div>
+          <div class="text-[11px] text-slate-600">Prazo estimado: <strong>${sugestao.slaDays} dias corridos</strong></div>
+        </div>
+        <p>Confirma essa categoria ou prefere escolher outra?</p>
+        <div class="flex flex-wrap gap-1.5 pt-1">${opcoesBucketsHtml}</div>
+      `);
+    }
+
+    function avancarParaTitulo() {
+      izaState.step = "await_title";
+      addIzaBubble(`
+        <p>Perfeito! Categoria definida como <strong>${escapeHtml(izaState.draft.bucketName)}</strong>.</p>
+        <p>Qual será o <strong>título resumido</strong> do chamado?</p>
+      `);
+    }
+
+    function avancarParaDescricao() {
+      if (izaState.draft.description) {
+        avancarParaPrioridade();
+        return;
+      }
+      izaState.step = "await_desc";
+      addIzaBubble(`
+        <p>Anotado! Agora me passe os <strong>detalhes da solicitação</strong> (essas informações irão para as anotações da tarefa no Planner).</p>
+      `);
+    }
+
+    function avancarParaPrioridade() {
+      izaState.step = "await_priority";
+      addIzaBubble(`
+        <p>Qual a <strong>prioridade</strong> deste chamado?</p>
+        <div class="flex flex-wrap gap-1.5 pt-1">
+          <button type="button" data-select-prio="1" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-red-100 text-red-800 hover:opacity-85 cursor-pointer">Urgente</button>
+          <button type="button" data-select-prio="3" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-orange-100 text-orange-800 hover:opacity-85 cursor-pointer">Importante</button>
+          <button type="button" data-select-prio="5" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-100 text-sky-800 hover:opacity-85 cursor-pointer">Média</button>
+          <button type="button" data-select-prio="9" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 hover:opacity-85 cursor-pointer">Baixa</button>
+        </div>
+      `);
+    }
+
+    function exibirResumoConfirmacao() {
+      izaState.step = "await_confirm";
+      const d = izaState.draft;
+      addIzaBubble(`
+        <p>Confira os dados antes de eu criar o ticket no Planner:</p>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-xs">
+          <div><span class="text-slate-500">Título:</span> <strong>${escapeHtml(d.title)}</strong></div>
+          <div><span class="text-slate-500">Bucket:</span> <strong>${escapeHtml(d.bucketName)}</strong> (${d.slaDays}d)</div>
+          <div><span class="text-slate-500">Prioridade:</span> <strong>${escapeHtml(d.priorityLabel)}</strong></div>
+          <div><span class="text-slate-500">Descrição:</span> <span class="text-slate-700">${escapeHtml(d.description)}</span></div>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" data-iza-confirm="sim"
+            class="px-3.5 py-1.5 rounded-lg bg-cmaa-dark hover:bg-cmaa-primary text-white text-xs font-semibold cursor-pointer">
+            Confirmar e criar
+          </button>
+          <button type="button" data-iza-confirm="nao"
+            class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 text-xs font-semibold cursor-pointer">
+            Cancelar
+          </button>
+        </div>
+      `);
+    }
+
+    async function efetivarCriacaoPelaIza() {
+      izaState.step = "idle";
+      addTypingIndicator();
+      try {
+        const d = izaState.draft;
+        const task = await criarTarefaPlanner({
+          bucketId: d.bucketId,
+          title: d.title,
+          description: d.description,
+          priority: d.priority
+        });
+
+        removeTypingIndicator();
+        addIzaBubble(`
+          <p class="text-emerald-800 font-semibold">Chamado criado com sucesso no Planner!</p>
+          <div class="p-2.5 rounded-xl bg-cmaa-light border border-cmaa-primary/25 text-xs space-y-0.5">
+            <div><strong>Protocolo:</strong> <span class="font-mono">${escapeHtml(task.id)}</span></div>
+            <div><strong>Bucket:</strong> ${escapeHtml(d.bucketName)}</div>
+          </div>
+          <p class="text-[11px] text-slate-600">Seu chamado foi enviado para avaliação da área de Dados do RH e você será notificado via Teams.</p>
+        `);
+
+        if (!viewConsulta.classList.contains("hidden")) {
+          carregarTickets();
+        }
+      } catch (e) {
+        removeTypingIndicator();
+        addIzaBubble(`<p class="text-red-600">Não foi possível criar a tarefa no Graph: ${escapeHtml(e.message)}</p>`);
+      }
+    }
+
+    async function processarMensagemIza(rawText) {
+      const text = (rawText || "").trim();
+      if (!text) return;
+
+      addUserBubble(text);
+      const norm = normalizarTexto(text);
+
+      // Comando de cancelamento a qualquer momento
+      if (izaState.step !== "idle" && /^(cancelar|parar|sair|voltar|deixa pra la)$/.test(norm)) {
+        izaState.step = "idle";
+        addIzaBubble(`<p>Tudo bem, cancelei essa abertura. Se precisar de outra coisa ou quiser consultar seus indicadores, é só pedir!</p>`);
+        return;
+      }
+
+      // Fluxo guiado ativo
+      if (izaState.step === "await_need") {
+        izaState.draft.description = text;
+        proporBucketParaUsuario(text);
+        return;
+      }
+
+      if (izaState.step === "await_bucket") {
+        if (/^(sim|ok|confirmo|pode ser|isso|correto|perfeito|certo)$/.test(norm)) {
+          avancarParaTitulo();
+          return;
+        }
+        const encontrado = Object.entries(bucketsMap).find(([, name]) => normalizarTexto(name).includes(norm));
+        if (encontrado) {
+          izaState.draft.bucketId = encontrado[0];
+          izaState.draft.bucketName = encontrado[1];
+          izaState.draft.slaDays = obterSlaPorNomeBucket(encontrado[1]);
+          avancarParaTitulo();
+          return;
+        }
+        addIzaBubble(`<p>Por favor, clique em um dos botões de categoria acima ou digite o nome do bucket desejado.</p>`);
+        return;
+      }
+
+      if (izaState.step === "await_title") {
+        izaState.draft.title = text;
+        avancarParaDescricao();
+        return;
+      }
+
+      if (izaState.step === "await_desc") {
+        izaState.draft.description = text;
+        avancarParaPrioridade();
+        return;
+      }
+
+      if (izaState.step === "await_priority") {
+        let prio = 5;
+        let label = "Média";
+        if (norm.includes("urgent")) { prio = 1; label = "Urgente"; }
+        else if (norm.includes("import")) { prio = 3; label = "Importante"; }
+        else if (norm.includes("baix")) { prio = 9; label = "Baixa"; }
+        else if (norm.includes("medi")) { prio = 5; label = "Média"; }
+
+        izaState.draft.priority = prio;
+        izaState.draft.priorityLabel = label;
+        exibirResumoConfirmacao();
+        return;
+      }
+
+      if (izaState.step === "await_confirm") {
+        if (/^(sim|confirmar|pode criar|ok|isso|criar)$/.test(norm)) {
+          await efetivarCriacaoPelaIza();
+        } else {
+          izaState.step = "idle";
+          addIzaBubble(`<p>Abertura cancelada. Quando quiser tentar novamente, é só avisar!</p>`);
+        }
+        return;
+      }
+
+      // Intenções no modo livre (idle)
+      if (/(aberto|pendente|andamento|faltam|meus tickets|quais tickets)/.test(norm)) {
+        await responderRelatorioIza("abertos");
+        return;
+      }
+
+      if (/(atendido|concluido|finalizado|resolvido|quantos tickets)/.test(norm)) {
+        await responderRelatorioIza("atendidos");
+        return;
+      }
+
+      if (/(indicador|sla|tempo medio|tma|prazo|metrica|desempenho|performance)/.test(norm)) {
+        await responderRelatorioIza("indicadores");
+        return;
+      }
+
+      if (/(abrir|novo|criar|registrar|solicitar|chamado|ticket|erro|problema|relatorio|painel|bi|fluxo)/.test(norm)) {
+        iniciarFluxoAberturaIza(text);
+        return;
+      }
+
+      addIzaBubble(`
+        <p>Posso te ajudar com duas coisas por aqui:</p>
+        <ul class="list-disc pl-4 space-y-1">
+          <li><strong>Abrir um chamado:</strong> diga <em>"Quero abrir um chamado"</em> e eu escolho o bucket e crio a tarefa no Planner.</li>
+          <li><strong>Consultar indicadores:</strong> pergunte <em>"Quais tickets tenho em aberto?"</em>, <em>"Número de tickets atendidos?"</em> ou <em>"Indicadores de SLA e tempo médio"</em>.</li>
+        </ul>
+      `);
+    }
+
+    // Delegação de cliques nos botões dinâmicos dentro do chat da Iza
+    izaMessages.addEventListener("click", async (ev) => {
+      const bucketBtn = ev.target.closest("[data-select-bucket]");
+      if (bucketBtn && izaState.step === "await_bucket") {
+        const bId = bucketBtn.dataset.selectBucket;
+        const bName = bucketsMap[bId] || "Categoria";
+        izaState.draft.bucketId = bId;
+        izaState.draft.bucketName = bName;
+        izaState.draft.slaDays = obterSlaPorNomeBucket(bName);
+        addUserBubble(bName);
+        avancarParaTitulo();
+        return;
+      }
+
+      const prioBtn = ev.target.closest("[data-select-prio]");
+      if (prioBtn && izaState.step === "await_priority") {
+        const pVal = Number(prioBtn.dataset.selectPrio);
+        const labels = { 1: "Urgente", 3: "Importante", 5: "Média", 9: "Baixa" };
+        izaState.draft.priority = pVal;
+        izaState.draft.priorityLabel = labels[pVal] || "Média";
+        addUserBubble(izaState.draft.priorityLabel);
+        exibirResumoConfirmacao();
+        return;
+      }
+
+      const confirmBtn = ev.target.closest("[data-iza-confirm]");
+      if (confirmBtn && izaState.step === "await_confirm") {
+        const ans = confirmBtn.dataset.izaConfirm;
+        if (ans === "sim") {
+          addUserBubble("Confirmar e criar");
+          await efetivarCriacaoPelaIza();
+        } else {
+          addUserBubble("Cancelar");
+          izaState.step = "idle";
+          addIzaBubble(`<p>Abertura cancelada. Como mais posso ajudar?</p>`);
+        }
+      }
+    });
+
+    btnIzaToggle.addEventListener("click", () => {
+      izaChatWindow.classList.toggle("hidden");
+      if (!izaChatWindow.classList.contains("hidden")) {
+        izaInput.focus();
+      }
+    });
+
+    btnIzaClose.addEventListener("click", () => {
+      izaChatWindow.classList.add("hidden");
+    });
+
+    btnIzaReset.addEventListener("click", () => {
+      iniciarIza();
+    });
+
+    document.querySelectorAll("[data-iza-prompt]").forEach(chip => {
+      chip.addEventListener("click", () => {
+        processarMensagemIza(chip.dataset.izaPrompt);
+      });
+    });
+
+    izaForm.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const val = izaInput.value;
+      izaInput.value = "";
+      processarMensagemIza(val);
     });
   </script>
 </body>
