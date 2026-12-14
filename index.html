@@ -419,7 +419,7 @@
         <div class="cmaa-gradient text-white px-4 py-3.5 flex items-center justify-between gap-3 shrink-0">
           <div class="flex items-center gap-3">
             <div class="relative shrink-0">
-              <img src="./iza.png" alt="Iza — Assistente Dados do RH"
+              <img data-iza-avatar src="./iza.png" alt="Iza — Assistente Dados do RH"
                 onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
                 class="w-11 h-11 rounded-full object-cover object-top border-2 border-cmaa-lime bg-white" />
               <div class="hidden w-11 h-11 rounded-full bg-cmaa-lime text-cmaa-dark font-bold flex items-center justify-center border-2 border-white text-sm">
@@ -493,9 +493,9 @@
 
       <!-- Botão Launcher com Foto da Iza -->
       <button id="btnIzaToggle" type="button" aria-label="Conversar com a Iza"
-        class="group relative iza-pulse flex items-center gap-3 bg-cmaa-dark hover:bg-cmaa-primary text-white pl-2 pr-4 py-2 rounded-full shadow-xl border-2 border-cmaa-lime transition-all duration-200 cursor-pointer">
+        class="group relative iza-pulse flex items-center gap-3 bg-cmaa-dark hover:bg-cmaa-primary text-white pl-1.5 pr-4 py-1.5 rounded-full shadow-xl border-2 border-cmaa-lime transition-all duration-200 cursor-pointer">
         <div class="relative w-12 h-12 rounded-full overflow-hidden border-2 border-white bg-white shrink-0">
-          <img src="./iza.png" alt="Iza"
+          <img data-iza-avatar src="./iza.png" alt="Ícone da Iza"
             onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
             class="w-full h-full object-cover object-top" />
           <div class="hidden w-full h-full bg-cmaa-lime text-cmaa-dark font-bold flex items-center justify-center text-sm">
@@ -567,8 +567,16 @@
       scopes: ["Tasks.ReadWrite", "Group.Read.All"],
       uploadScopes: ["Tasks.ReadWrite", "Group.Read.All", "Files.ReadWrite.All"],
       maxFileSizeBytes: 25 * 1024 * 1024,
+      // Pode ser "./iza.png", URL pública ou "data:image/jpeg;base64,..."
       izaAvatarUrl: "./iza.png"
     };
+
+    function aplicarAvatarIza() {
+      document.querySelectorAll("[data-iza-avatar]").forEach(img => {
+        img.src = CONFIG.izaAvatarUrl;
+      });
+    }
+    aplicarAvatarIza();
 
     const msalInstance = new msal.PublicClientApplication({
       auth: {
@@ -1160,7 +1168,7 @@
     const btnIzaReset = document.getElementById("btnIzaReset");
 
     const izaState = {
-      step: "idle", // idle | await_need | await_bucket | await_title | await_desc | await_priority | await_confirm
+      step: "idle",
       draft: {
         bucketId: "",
         bucketName: "",
@@ -1191,7 +1199,7 @@
 
     function classificarBucketAutomatico(textoUsuario) {
       const t = normalizarTexto(textoUsuario);
-      const entries = Object.entries(bucketsMap); // [id, name]
+      const entries = Object.entries(bucketsMap);
       if (entries.length === 0) return null;
 
       let regra = "projeto_novo";
@@ -1245,7 +1253,7 @@
       const wrap = document.createElement("div");
       wrap.className = "flex items-start gap-2.5";
       wrap.innerHTML = `
-        <img src="${CONFIG.izaAvatarUrl}" alt="Iza"
+        <img data-iza-avatar src="${CONFIG.izaAvatarUrl}" alt="Iza"
           onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
           class="w-7 h-7 rounded-full object-cover object-top border border-cmaa-primary/30 bg-white shrink-0 mt-0.5" />
         <div class="hidden w-7 h-7 rounded-full bg-cmaa-light text-cmaa-dark font-bold flex items-center justify-center text-[10px] border border-cmaa-primary/30 shrink-0 mt-0.5">
@@ -1414,7 +1422,6 @@
           return;
         }
 
-        // Indicadores completos (SLA, tempo médio, volume)
         const slaTexto = m.slaConcluidosPct !== null
           ? `${m.slaConcluidosPct}% (concluídos)`
           : `${m.slaAbertosPct}% dentro do prazo`;
@@ -1597,14 +1604,12 @@
       addUserBubble(text);
       const norm = normalizarTexto(text);
 
-      // Comando de cancelamento a qualquer momento
       if (izaState.step !== "idle" && /^(cancelar|parar|sair|voltar|deixa pra la)$/.test(norm)) {
         izaState.step = "idle";
         addIzaBubble(`<p>Tudo bem, cancelei essa abertura. Se precisar de outra coisa ou quiser consultar seus indicadores, é só pedir!</p>`);
         return;
       }
 
-      // Fluxo guiado ativo
       if (izaState.step === "await_need") {
         izaState.draft.description = text;
         proporBucketParaUsuario(text);
@@ -1664,7 +1669,6 @@
         return;
       }
 
-      // Intenções no modo livre (idle)
       if (/(aberto|pendente|andamento|faltam|meus tickets|quais tickets)/.test(norm)) {
         await responderRelatorioIza("abertos");
         return;
@@ -1694,7 +1698,6 @@
       `);
     }
 
-    // Delegação de cliques nos botões dinâmicos dentro do chat da Iza
     izaMessages.addEventListener("click", async (ev) => {
       const bucketBtn = ev.target.closest("[data-select-bucket]");
       if (bucketBtn && izaState.step === "await_bucket") {
