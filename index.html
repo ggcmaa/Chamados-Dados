@@ -892,7 +892,7 @@
       };
     }
 
-    async function criarTarefaPlanner({ bucketId, title, description, priority }) {
+    async function criarTarefaPlanner({ bucketId, title, description, priority, attachmentFile = null }) {
       const task = await graphFetch("/planner/tasks", {
         method: "POST",
         body: JSON.stringify({
@@ -902,6 +902,10 @@
           priority: Number(priority) || 5
         })
       });
+
+      if (attachmentFile) {
+        await enviarEvidenciaParaPastaSharePoint(task.id, attachmentFile);
+      }
 
       const details = await graphFetch(`/planner/tasks/${task.id}/details`);
       const etag = details["@odata.etag"];
@@ -1191,7 +1195,8 @@
         title: "",
         description: "",
         priority: 5,
-        priorityLabel: "Média"
+        priorityLabel: "Média",
+        attachmentFile: null
       }
     };
 
@@ -1284,11 +1289,12 @@
       return wrap;
     }
 
-    function addTypingIndicator() {
+    function addTypingIndicator(msg = "Iza está consultando o Planner...") {
+      removeTypingIndicator();
       const wrap = document.createElement("div");
       wrap.id = "izaTyping";
       wrap.className = "flex items-center gap-2 text-[11px] text-slate-400 pl-9";
-      wrap.textContent = "Iza está consultando o Planner...";
+      wrap.textContent = msg;
       izaMessages.appendChild(wrap);
       scrollIzaBottom();
     }
@@ -1480,7 +1486,8 @@
         title: "",
         description: "",
         priority: 5,
-        priorityLabel: "Média"
+        priorityLabel: "Média",
+        attachmentFile: null
       };
 
       if (descricaoInicial && descricaoInicial.length > 18 && !/^(quero )?(abrir|criar|novo|registrar) (um )?(chamado|ticket|solicitacao)$/i.test(normalizarTexto(descricaoInicial))) {
@@ -1558,15 +1565,39 @@
       `);
     }
 
+    function avancarParaAnexo() {
+      izaState.step = "await_attachment";
+      addIzaBubble(`
+        <p>Deseja anexar alguma <strong>evidência</strong> (print, planilha, PDF, etc. — máx. 25 MB)?</p>
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
+          <input type="file" data-iza-file-input
+            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.log,.zip"
+            class="block w-full text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-semibold file:bg-cmaa-light file:text-cmaa-dark hover:file:bg-cmaa-primary/15 file:cursor-pointer cursor-pointer" />
+          <div class="flex items-center justify-between pt-0.5">
+            <span class="text-[10px] text-slate-500">Opcional — será enviada à pasta de evidências.</span>
+            <button type="button" data-iza-skip-file
+              class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-semibold cursor-pointer">
+              Sem anexo
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
     function exibirResumoConfirmacao() {
       izaState.step = "await_confirm";
       const d = izaState.draft;
+      const anexoTexto = d.attachmentFile
+        ? `${d.attachmentFile.name} (${formatarTamanho(d.attachmentFile.size)})`
+        : "Nenhum";
+
       addIzaBubble(`
         <p>Confira os dados antes de eu criar o ticket no Planner:</p>
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-xs">
           <div><span class="text-slate-500">Título:</span> <strong>${escapeHtml(d.title)}</strong></div>
           <div><span class="text-slate-500">Bucket:</span> <strong>${escapeHtml(d.bucketName)}</strong> (${d.slaDays}d)</div>
           <div><span class="text-slate-500">Prioridade:</span> <strong>${escapeHtml(d.priorityLabel)}</strong></div>
+          <div><span class="text-slate-500">Evidência:</span> <strong>${escapeHtml(anexoTexto)}</strong></div>
           <div><span class="text-slate-500">Descrição:</span> <span class="text-slate-700">${escapeHtml(d.description)}</span></div>
         </div>
         <div class="flex items-center gap-2 pt-1">
@@ -1584,14 +1615,19 @@
 
     async function efetivarCriacaoPelaIza() {
       izaState.step = "idle";
-      addTypingIndicator();
+      const d = izaState.draft;
+      addTypingIndicator(
+        d.attachmentFile
+          ? `Criando ticket e enviando "${d.attachmentFile.name}"...`
+          : "Iza está criando o ticket no Planner..."
+      );
       try {
-        const d = izaState.draft;
         const task = await criarTarefaPlanner({
           bucketId: d.bucketId,
           title: d.title,
           description: d.description,
-          priority: d.priority
+          priority: d.priority,
+          attachmentFile: d.attachmentFile
         });
 
         removeTypingIndicator();
@@ -1600,6 +1636,7 @@
           <div class="p-2.5 rounded-xl bg-cmaa-light border border-cmaa-primary/25 text-xs space-y-0.5">
             <div><strong>Protocolo:</strong> <span class="font-mono">${escapeHtml(task.id)}</span></div>
             <div><strong>Bucket:</strong> ${escapeHtml(d.bucketName)}</div>
+            ${d.attachmentFile ? `<div><strong>Evidência:</strong> ${escapeHtml(d.attachmentFile.name)}</div>` : ""}
           </div>
           <p class="text-[11px] text-slate-600">Seu chamado foi enviado para avaliação da área de Dados do RH e você será notificado via Teams.</p>
         `);
@@ -1671,7 +1708,17 @@
 
         izaState.draft.priority = prio;
         izaState.draft.priorityLabel = label;
-        exibirResumoConfirmacao();
+        avancarParaAnexo();
+        return;
+      }
+
+      if (izaState.step === "await_attachment") {
+        if (/^(nao|sem anexo|pular|proximo|nada|nao tenho)$/.test(norm)) {
+          izaState.draft.attachmentFile = null;
+          exibirResumoConfirmacao();
+          return;
+        }
+        addIzaBubble(`<p>Selecione o arquivo no campo acima ou clique em <strong>Sem anexo</strong> para continuar.</p>`);
         return;
       }
 
@@ -1714,7 +1761,33 @@
       `);
     }
 
+    izaMessages.addEventListener("change", (ev) => {
+      const fileInput = ev.target.closest("[data-iza-file-input]");
+      if (fileInput && izaState.step === "await_attachment") {
+        const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+        if (!file) return;
+
+        if (file.size > CONFIG.maxFileSizeBytes) {
+          fileInput.value = "";
+          addIzaBubble(`<p class="text-red-600">O arquivo excede o limite de 25 MB. Escolha um arquivo menor ou clique em <strong>Sem anexo</strong>.</p>`);
+          return;
+        }
+
+        izaState.draft.attachmentFile = file;
+        addUserBubble(`Anexo: ${file.name} (${formatarTamanho(file.size)})`);
+        exibirResumoConfirmacao();
+      }
+    });
+
     izaMessages.addEventListener("click", async (ev) => {
+      const skipFileBtn = ev.target.closest("[data-iza-skip-file]");
+      if (skipFileBtn && izaState.step === "await_attachment") {
+        izaState.draft.attachmentFile = null;
+        addUserBubble("Sem anexo");
+        exibirResumoConfirmacao();
+        return;
+      }
+
       const bucketBtn = ev.target.closest("[data-select-bucket]");
       if (bucketBtn && izaState.step === "await_bucket") {
         const bId = bucketBtn.dataset.selectBucket;
@@ -1734,7 +1807,7 @@
         izaState.draft.priority = pVal;
         izaState.draft.priorityLabel = labels[pVal] || "Média";
         addUserBubble(izaState.draft.priorityLabel);
-        exibirResumoConfirmacao();
+        avancarParaAnexo();
         return;
       }
 
