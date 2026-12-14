@@ -604,6 +604,7 @@
     let activeAccount = null;
     let currentUserId = null;
     let currentUserEmail = "";
+    let currentUserFullName = "COLABORADOR CMAA";
     let currentUserFirstName = "Colaborador";
     let planGroupId = null;
     let groupMembersCache = [];
@@ -716,7 +717,8 @@
       isPlanOwner = await verificarSeEhProprietarioDoPlano();
       atualizarCabecalhoConsulta();
 
-      const fullName = me.displayName || account.name || "Colaborador CMAA";
+      const fullName = (me.displayName || account.name || "Colaborador CMAA").trim();
+      currentUserFullName = fullName.toUpperCase();
       currentUserFirstName = fullName.split(" ")[0];
       document.getElementById("userName").textContent = fullName;
       document.getElementById("userEmail").textContent = currentUserEmail;
@@ -913,6 +915,22 @@
       };
     }
 
+    function derivarNomeMaiusculoDeEmail(email) {
+      const localPart = (email || "").split("@")[0] || "";
+      const limpo = localPart.replace(/[._-]+/g, " ").trim().toUpperCase();
+      return limpo || (email || "").toUpperCase();
+    }
+
+    function formatarSolicitanteMaiusculo(requesterEmail, requesterName) {
+      if (requesterName && requesterName.trim()) {
+        return requesterName.trim().toUpperCase();
+      }
+      if (!requesterEmail || requesterEmail.trim().toLowerCase() === currentUserEmail.toLowerCase()) {
+        return currentUserFullName;
+      }
+      return derivarNomeMaiusculoDeEmail(requesterEmail.trim());
+    }
+
     async function criarTarefaPlanner({ bucketId, title, description, priority, attachmentFile = null, requesterEmail = "", requesterName = "" }) {
       const task = await graphFetch("/planner/tasks", {
         method: "POST",
@@ -931,9 +949,8 @@
       const details = await graphFetch(`/planner/tasks/${task.id}/details`);
       const etag = details["@odata.etag"];
 
-      const finalDescription = requesterEmail && requesterEmail.toLowerCase() !== currentUserEmail.toLowerCase()
-        ? `Solicitante (Liderança): ${requesterName ? `${requesterName} <${requesterEmail}>` : requesterEmail}\n\n${description}`
-        : description;
+      const solicitanteUpper = formatarSolicitanteMaiusculo(requesterEmail, requesterName);
+      const finalDescription = `SOLICITANTE: ${solicitanteUpper} - ${description}`;
 
       await graphFetch(`/planner/tasks/${task.id}/details`, {
         method: "PATCH",
@@ -1515,7 +1532,7 @@
         priority: 5,
         priorityLabel: "Média",
         requesterEmail: currentUserEmail,
-        requesterName: "",
+        requesterName: currentUserFullName,
         attachmentFile: null
       };
 
@@ -1616,7 +1633,7 @@
           <p>Como você é <strong>proprietário do grupo</strong>, esse chamado é para você ou em nome de alguma liderança?</p>
           <p class="text-[11px] text-slate-500">Digite o <strong>e-mail da liderança</strong> ou clique em uma opção abaixo:</p>
           <div class="flex flex-wrap gap-1.5 pt-1">
-            <button type="button" data-select-requester="${escapeHtml(currentUserEmail)}" data-requester-name="${escapeHtml(currentUserFirstName)}"
+            <button type="button" data-select-requester="${escapeHtml(currentUserEmail)}" data-requester-name="${escapeHtml(currentUserFullName)}"
               class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cmaa-dark text-white hover:bg-cmaa-primary transition cursor-pointer">
               Meu e-mail (${escapeHtml(currentUserEmail || "eu")})
             </button>
@@ -1654,19 +1671,18 @@
       const anexoTexto = d.attachmentFile
         ? `${d.attachmentFile.name} (${formatarTamanho(d.attachmentFile.size)})`
         : "Nenhum";
-      const solicitanteTexto = d.requesterEmail
-        ? (d.requesterName ? `${d.requesterName} (${d.requesterEmail})` : d.requesterEmail)
-        : currentUserEmail;
+      const solicitanteUpper = formatarSolicitanteMaiusculo(d.requesterEmail, d.requesterName);
+      const descricaoFinalPreview = `SOLICITANTE: ${solicitanteUpper} - ${d.description}`;
 
       addIzaBubble(`
         <p>Confira os dados antes de eu criar o ticket no Planner:</p>
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-xs">
           <div><span class="text-slate-500">Título:</span> <strong>${escapeHtml(d.title)}</strong></div>
-          <div><span class="text-slate-500">Solicitante:</span> <strong>${escapeHtml(solicitanteTexto)}</strong></div>
+          <div><span class="text-slate-500">Solicitante:</span> <strong>${escapeHtml(solicitanteUpper)}</strong>${d.requesterEmail ? ` <span class="text-slate-400">(${escapeHtml(d.requesterEmail)})</span>` : ""}</div>
           <div><span class="text-slate-500">Bucket:</span> <strong>${escapeHtml(d.bucketName)}</strong> (${d.slaDays}d)</div>
           <div><span class="text-slate-500">Prioridade:</span> <strong>${escapeHtml(d.priorityLabel)}</strong></div>
           <div><span class="text-slate-500">Evidência:</span> <strong>${escapeHtml(anexoTexto)}</strong></div>
-          <div><span class="text-slate-500">Descrição:</span> <span class="text-slate-700">${escapeHtml(d.description)}</span></div>
+          <div><span class="text-slate-500">Anotações:</span> <span class="text-slate-700 whitespace-pre-wrap">${escapeHtml(descricaoFinalPreview)}</span></div>
         </div>
         <div class="flex items-center gap-2 pt-1">
           <button type="button" data-iza-confirm="sim"
@@ -1684,6 +1700,7 @@
     async function efetivarCriacaoPelaIza() {
       izaState.step = "idle";
       const d = izaState.draft;
+      const solicitanteUpper = formatarSolicitanteMaiusculo(d.requesterEmail, d.requesterName);
       addTypingIndicator(
         d.attachmentFile
           ? `Criando ticket e enviando "${d.attachmentFile.name}"...`
@@ -1696,7 +1713,7 @@
           description: d.description,
           priority: d.priority,
           requesterEmail: d.requesterEmail,
-          requesterName: d.requesterName,
+          requesterName: solicitanteUpper,
           attachmentFile: d.attachmentFile
         });
 
@@ -1706,7 +1723,7 @@
           <div class="p-2.5 rounded-xl bg-cmaa-light border border-cmaa-primary/25 text-xs space-y-0.5">
             <div><strong>Protocolo:</strong> <span class="font-mono">${escapeHtml(task.id)}</span></div>
             <div><strong>Bucket:</strong> ${escapeHtml(d.bucketName)}</div>
-            ${d.requesterEmail ? `<div><strong>Solicitante:</strong> ${escapeHtml(d.requesterEmail)}</div>` : ""}
+            <div><strong>Solicitante:</strong> ${escapeHtml(solicitanteUpper)}</div>
             ${d.attachmentFile ? `<div><strong>Evidência:</strong> ${escapeHtml(d.attachmentFile.name)}</div>` : ""}
           </div>
           <p class="text-[11px] text-slate-600">Seu chamado foi enviado para avaliação da área de Dados do RH e você será notificado via Teams.</p>
@@ -1794,7 +1811,7 @@
           m => ((m.mail || m.userPrincipalName || "").toLowerCase() === emailInformado.toLowerCase())
         );
         izaState.draft.requesterEmail = emailInformado;
-        izaState.draft.requesterName = membroMatch?.displayName || "";
+        izaState.draft.requesterName = formatarSolicitanteMaiusculo(emailInformado, membroMatch?.displayName || "");
         avancarParaAnexo();
         return;
       }
@@ -1871,9 +1888,10 @@
       if (reqBtn && izaState.step === "await_requester") {
         const email = reqBtn.dataset.selectRequester;
         const nome = reqBtn.dataset.requesterName || "";
+        const nomeUpper = formatarSolicitanteMaiusculo(email, nome);
         izaState.draft.requesterEmail = email;
-        izaState.draft.requesterName = nome;
-        addUserBubble(nome ? `${nome} (${email})` : email);
+        izaState.draft.requesterName = nomeUpper;
+        addUserBubble(email ? `${nomeUpper} (${email})` : nomeUpper);
         avancarParaAnexo();
         return;
       }
