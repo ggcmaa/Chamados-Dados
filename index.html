@@ -603,7 +603,10 @@
 
     let activeAccount = null;
     let currentUserId = null;
+    let currentUserEmail = "";
     let currentUserFirstName = "Colaborador";
+    let planGroupId = null;
+    let groupMembersCache = [];
     let isPlanOwner = false;
     let bucketsMap = {};
     let allTasks = [];
@@ -656,16 +659,33 @@
       return resp.status === 204 ? null : resp.json();
     }
 
+    async function carregarMembrosDoGrupo() {
+      if (!planGroupId) return [];
+      try {
+        const resp = await graphFetch(`/groups/${planGroupId}/members?$select=id,displayName,mail,userPrincipalName`);
+        groupMembersCache = resp?.value || [];
+        return groupMembersCache;
+      } catch (e) {
+        console.warn("Não foi possível listar membros do grupo:", e);
+        return [];
+      }
+    }
+
     async function verificarSeEhProprietarioDoPlano() {
       if (!currentUserId) return false;
       try {
         const plan = await graphFetch(`/planner/plans/${CONFIG.planId}?$select=id,owner`);
         const groupId = plan?.owner;
+        planGroupId = groupId || null;
         if (!groupId) return false;
 
         const ownersResp = await graphFetch(`/groups/${groupId}/owners?$select=id`);
         const owners = ownersResp?.value || [];
-        return owners.some(o => o.id === currentUserId);
+        const ehOwner = owners.some(o => o.id === currentUserId);
+        if (ehOwner && groupMembersCache.length === 0) {
+          await carregarMembrosDoGrupo();
+        }
+        return ehOwner;
       } catch (e) {
         console.warn("Não foi possível verificar proprietários do grupo do plano:", e);
         return false;
@@ -692,13 +712,14 @@
       activeAccount = account;
       const me = await graphFetch("/me?$select=id,displayName,mail,userPrincipalName");
       currentUserId = me.id;
+      currentUserEmail = (me.mail || me.userPrincipalName || account.username || "").trim();
       isPlanOwner = await verificarSeEhProprietarioDoPlano();
       atualizarCabecalhoConsulta();
 
       const fullName = me.displayName || account.name || "Colaborador CMAA";
       currentUserFirstName = fullName.split(" ")[0];
       document.getElementById("userName").textContent = fullName;
-      document.getElementById("userEmail").textContent = me.mail || me.userPrincipalName || account.username || "";
+      document.getElementById("userEmail").textContent = currentUserEmail;
 
       loginScreen.classList.add("hidden");
       appShell.classList.remove("hidden");
@@ -892,7 +913,7 @@
       };
     }
 
-    async function criarTarefaPlanner({ bucketId, title, description, priority, attachmentFile = null }) {
+    async function criarTarefaPlanner({ bucketId, title, description, priority, attachmentFile = null, requesterEmail = "", requesterName = "" }) {
       const task = await graphFetch("/planner/tasks", {
         method: "POST",
         body: JSON.stringify({
@@ -910,11 +931,15 @@
       const details = await graphFetch(`/planner/tasks/${task.id}/details`);
       const etag = details["@odata.etag"];
 
+      const finalDescription = requesterEmail && requesterEmail.toLowerCase() !== currentUserEmail.toLowerCase()
+        ? `Solicitante (Liderança): ${requesterName ? `${requesterName} <${requesterEmail}>` : requesterEmail}\n\n${description}`
+        : description;
+
       await graphFetch(`/planner/tasks/${task.id}/details`, {
         method: "PATCH",
         headers: { "If-Match": etag },
         body: JSON.stringify({
-          description,
+          description: finalDescription,
           previewType: "description"
         })
       });
@@ -1196,6 +1221,8 @@
         description: "",
         priority: 5,
         priorityLabel: "Média",
+        requesterEmail: "",
+        requesterName: "",
         attachmentFile: null
       }
     };
@@ -1487,6 +1514,8 @@
         description: "",
         priority: 5,
         priorityLabel: "Média",
+        requesterEmail: currentUserEmail,
+        requesterName: "",
         attachmentFile: null
       };
 
@@ -1565,6 +1594,41 @@
       `);
     }
 
+    async function avancarAposPrioridade() {
+      if (isPlanOwner) {
+        if (groupMembersCache.length === 0) {
+          await carregarMembrosDoGrupo();
+        }
+        izaState.step = "await_requester";
+        const membrosChips = groupMembersCache
+          .filter(m => (m.mail || m.userPrincipalName))
+          .slice(0, 6)
+          .map(m => {
+            const email = m.mail || m.userPrincipalName;
+            const nome = m.displayName || email;
+            return `<button type="button" data-select-requester="${escapeHtml(email)}" data-requester-name="${escapeHtml(nome)}"
+              class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-700 hover:bg-cmaa-light hover:text-cmaa-dark border border-slate-200 transition cursor-pointer">
+              ${escapeHtml(nome)}
+            </button>`;
+          }).join("");
+
+        addIzaBubble(`
+          <p>Como você é <strong>proprietário do grupo</strong>, esse chamado é para você ou em nome de alguma liderança?</p>
+          <p class="text-[11px] text-slate-500">Digite o <strong>e-mail da liderança</strong> ou clique em uma opção abaixo:</p>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <button type="button" data-select-requester="${escapeHtml(currentUserEmail)}" data-requester-name="${escapeHtml(currentUserFirstName)}"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cmaa-dark text-white hover:bg-cmaa-primary transition cursor-pointer">
+              Meu e-mail (${escapeHtml(currentUserEmail || "eu")})
+            </button>
+            ${membrosChips}
+          </div>
+        `);
+        return;
+      }
+
+      avancarParaAnexo();
+    }
+
     function avancarParaAnexo() {
       izaState.step = "await_attachment";
       addIzaBubble(`
@@ -1590,11 +1654,15 @@
       const anexoTexto = d.attachmentFile
         ? `${d.attachmentFile.name} (${formatarTamanho(d.attachmentFile.size)})`
         : "Nenhum";
+      const solicitanteTexto = d.requesterEmail
+        ? (d.requesterName ? `${d.requesterName} (${d.requesterEmail})` : d.requesterEmail)
+        : currentUserEmail;
 
       addIzaBubble(`
         <p>Confira os dados antes de eu criar o ticket no Planner:</p>
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-xs">
           <div><span class="text-slate-500">Título:</span> <strong>${escapeHtml(d.title)}</strong></div>
+          <div><span class="text-slate-500">Solicitante:</span> <strong>${escapeHtml(solicitanteTexto)}</strong></div>
           <div><span class="text-slate-500">Bucket:</span> <strong>${escapeHtml(d.bucketName)}</strong> (${d.slaDays}d)</div>
           <div><span class="text-slate-500">Prioridade:</span> <strong>${escapeHtml(d.priorityLabel)}</strong></div>
           <div><span class="text-slate-500">Evidência:</span> <strong>${escapeHtml(anexoTexto)}</strong></div>
@@ -1627,6 +1695,8 @@
           title: d.title,
           description: d.description,
           priority: d.priority,
+          requesterEmail: d.requesterEmail,
+          requesterName: d.requesterName,
           attachmentFile: d.attachmentFile
         });
 
@@ -1636,6 +1706,7 @@
           <div class="p-2.5 rounded-xl bg-cmaa-light border border-cmaa-primary/25 text-xs space-y-0.5">
             <div><strong>Protocolo:</strong> <span class="font-mono">${escapeHtml(task.id)}</span></div>
             <div><strong>Bucket:</strong> ${escapeHtml(d.bucketName)}</div>
+            ${d.requesterEmail ? `<div><strong>Solicitante:</strong> ${escapeHtml(d.requesterEmail)}</div>` : ""}
             ${d.attachmentFile ? `<div><strong>Evidência:</strong> ${escapeHtml(d.attachmentFile.name)}</div>` : ""}
           </div>
           <p class="text-[11px] text-slate-600">Seu chamado foi enviado para avaliação da área de Dados do RH e você será notificado via Teams.</p>
@@ -1708,6 +1779,22 @@
 
         izaState.draft.priority = prio;
         izaState.draft.priorityLabel = label;
+        await avancarAposPrioridade();
+        return;
+      }
+
+      if (izaState.step === "await_requester") {
+        const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+        if (!emailMatch) {
+          addIzaBubble(`<p>Informe um <strong>e-mail válido</strong> da liderança (ex.: <em>lideranca@cmaa.ind.br</em>) ou clique em uma das opções acima.</p>`);
+          return;
+        }
+        const emailInformado = emailMatch[0].trim();
+        const membroMatch = groupMembersCache.find(
+          m => ((m.mail || m.userPrincipalName || "").toLowerCase() === emailInformado.toLowerCase())
+        );
+        izaState.draft.requesterEmail = emailInformado;
+        izaState.draft.requesterName = membroMatch?.displayName || "";
         avancarParaAnexo();
         return;
       }
@@ -1780,6 +1867,17 @@
     });
 
     izaMessages.addEventListener("click", async (ev) => {
+      const reqBtn = ev.target.closest("[data-select-requester]");
+      if (reqBtn && izaState.step === "await_requester") {
+        const email = reqBtn.dataset.selectRequester;
+        const nome = reqBtn.dataset.requesterName || "";
+        izaState.draft.requesterEmail = email;
+        izaState.draft.requesterName = nome;
+        addUserBubble(nome ? `${nome} (${email})` : email);
+        avancarParaAnexo();
+        return;
+      }
+
       const skipFileBtn = ev.target.closest("[data-iza-skip-file]");
       if (skipFileBtn && izaState.step === "await_attachment") {
         izaState.draft.attachmentFile = null;
@@ -1807,7 +1905,7 @@
         izaState.draft.priority = pVal;
         izaState.draft.priorityLabel = labels[pVal] || "Média";
         addUserBubble(izaState.draft.priorityLabel);
-        avancarParaAnexo();
+        await avancarAposPrioridade();
         return;
       }
 
